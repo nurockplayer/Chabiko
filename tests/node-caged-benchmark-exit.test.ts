@@ -20,8 +20,7 @@ describe('node-caged benchmark result check', () => {
     writeFileSync(join(scratch, 'results/node24-1-typecheck.json'), '{}\n');
     writeFileSync(join(scratch, 'results/caged26-1-typecheck.json'), '{}\n');
 
-    const result = spawnSync('bash', [
-      'scripts/node-caged-benchmark/check-results.sh',
+    const result = spawnSync('scripts/node-caged-benchmark/check-results.sh', [
       scratch,
       'node24',
       'node26',
