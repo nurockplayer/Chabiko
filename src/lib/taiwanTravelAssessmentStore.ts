@@ -74,16 +74,18 @@ export class TaiwanTravelAssessmentStore {
     this.storage = storage !== undefined ? storage : getDefaultStorage();
   }
 
-  saveAttempt(state: TaiwanTravelQuizState): void {
+  saveAttempt(state: TaiwanTravelQuizState): boolean {
+    if (this.storage === null) return false;
     try {
-      this.storage?.setItem(TAIWAN_TRAVEL_QUIZ_ATTEMPT_KEY, JSON.stringify({
+      this.storage.setItem(TAIWAN_TRAVEL_QUIZ_ATTEMPT_KEY, JSON.stringify({
         roster: taiwanTravelQuizRoster(state.questions),
         answers: state.answers,
         status: state.status,
         selected: state.selected,
       }));
+      return true;
     } catch {
-      /* Continue the attempt in memory when storage is unavailable. */
+      return false;
     }
   }
 

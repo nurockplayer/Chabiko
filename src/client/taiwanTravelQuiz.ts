@@ -142,6 +142,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
   const store = new TaiwanTravelAssessmentStore();
   let state: TaiwanTravelQuizState =
     store.restoreAttempt(questions) ?? createTaiwanTravelQuizSession(questions);
+  let hasUnsavedAttempt = false;
   let unsavedBestScore = 0;
 
   function updateProgressAndScore(): void {
@@ -347,7 +348,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
     const result = applyTaiwanTravelQuizAction(state, { kind: 'select', index });
     if (result.effect !== 'accepted') return;
     state = result.state;
-    store.saveAttempt(state);
+    hasUnsavedAttempt = !store.saveAttempt(state);
     updateSelectionUI();
   }
 
@@ -355,7 +356,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
     const result = applyTaiwanTravelQuizAction(state, { kind: 'submit' });
     if (result.effect !== 'correct' && result.effect !== 'incorrect') return;
     state = result.state;
-    store.saveAttempt(state);
+    hasUnsavedAttempt = !store.saveAttempt(state);
     renderRevealed(true);
   }
 
@@ -371,7 +372,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
       store.clearAttempt();
       renderCompleted(score, store.recordCompletedAttempt(score));
     } else {
-      store.saveAttempt(state);
+      hasUnsavedAttempt = !store.saveAttempt(state);
       renderAnswering(true);
     }
   }
@@ -381,6 +382,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
     if (result.effect !== 'accepted') return;
     state = result.state;
     store.clearAttempt();
+    hasUnsavedAttempt = false;
     renderAnswering(true);
   }
 
@@ -411,7 +413,7 @@ export function initTaiwanTravelQuiz(root: HTMLElement): () => void {
       refreshBestScore();
       return;
     }
-    if (!event.persisted) return;
+    if (!event.persisted || hasUnsavedAttempt) return;
     const restored = store.restoreAttempt(questions);
     if (restored === undefined) return;
     state = restored ?? createTaiwanTravelQuizSession(questions);

@@ -310,6 +310,60 @@ describe('taiwan travel assessment client', () => {
     recordSpy.mockRestore();
   });
 
+  it('keeps unsaved answers and score when the quiz returns from the back-forward cache', () => {
+    const payload = buildTaiwanTravelAssessmentPayload();
+    const root = createQuizRoot(payload.lessonIds as string[]);
+    const questions = buildTaiwanTravelQuestions(loadAllRenderableLessons());
+    const cleanup = initTaiwanTravelQuiz(root);
+    answerCorrectly(root, questions[0].answerJa);
+    const saved = window.localStorage.getItem(TAIWAN_TRAVEL_QUIZ_ATTEMPT_KEY);
+    expect(saved).not.toBeNull();
+
+    const write = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      answerCorrectly(root, questions[1].answerJa);
+      root.querySelectorAll<HTMLButtonElement>('[data-action="select"]')[questions[2].correctIndex].click();
+      root.querySelector<HTMLButtonElement>('[data-action="submit"]')!.click();
+      expect(window.localStorage.getItem(TAIWAN_TRAVEL_QUIZ_ATTEMPT_KEY)).toBe(saved);
+
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+
+      expect(root.querySelector('[data-quiz-progress]')?.textContent).toBe('3 / 24');
+      expect(root.querySelector('[data-quiz-score]')?.textContent).toBe('正解 3 / 24');
+      expect(root.querySelector('.taiwan-travel-quiz-prompt')?.textContent).toBe(questions[2].promptJa);
+      expect(root.querySelector('.taiwan-travel-quiz-answer')?.textContent).toBe(`正解：${questions[2].answerJa}`);
+    } finally {
+      write.mockRestore();
+      cleanup();
+      root.remove();
+    }
+  });
+
+  it('restores progress saved by another quiz instance while the page was cached', () => {
+    const payload = buildTaiwanTravelAssessmentPayload();
+    const root = createQuizRoot(payload.lessonIds as string[]);
+    const otherRoot = createQuizRoot(payload.lessonIds as string[]);
+    const first = buildTaiwanTravelQuestions(loadAllRenderableLessons())[0];
+    const cleanup = initTaiwanTravelQuiz(root);
+    const cleanupOther = initTaiwanTravelQuiz(otherRoot);
+    try {
+      answerCorrectly(otherRoot, first.answerJa);
+      expect(root.querySelector('[data-quiz-progress]')?.textContent).toBe('0 / 24');
+
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+
+      expect(root.querySelector('[data-quiz-progress]')?.textContent).toBe('1 / 24');
+      expect(root.querySelector('[data-quiz-score]')?.textContent).toBe('正解 1 / 24');
+    } finally {
+      cleanupOther();
+      cleanup();
+      otherRoot.remove();
+      root.remove();
+    }
+  });
+
   it('shows the new best and reports a failed save when storage is full', () => {
     const previous = JSON.stringify({ version: TAIWAN_TRAVEL_ASSESSMENT_VERSION, bestScore: 7 });
     window.localStorage.setItem(TAIWAN_TRAVEL_ASSESSMENT_STORAGE_KEY, previous);
