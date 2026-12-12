@@ -8,6 +8,7 @@ import {
   clearBasicVocabularyAuthState,
   getBasicVocabularyAuthState,
   initBasicVocabularyAccount,
+  restoreBasicVocabularyAuth,
   subscribeBasicVocabularyAuthState,
 } from '../src/client/basicVocabularyAccount';
 import { BASIC_VOCABULARY_PROGRESS_KEY } from '../src/domain/basicVocabularyProgress';
@@ -219,6 +220,44 @@ describe('route placement', () => {
     expect(study.match(/<BasicVocabularySession/g)).toHaveLength(1);
     expect(catalog.match(/<BasicVocabularyCatalog/g)).toHaveLength(1);
   });
+});
+
+it('restores a dashboard session created in another tab while deferring Supabase for guests', async () => {
+  const key = 'sb-example-auth-token';
+  window.localStorage.removeItem(key);
+  clearBasicVocabularyAuthState();
+  const client = createFakeClient();
+  client.auth.onAuthStateChange.mockImplementationOnce((listener: Listener) => {
+    listener('INITIAL_SESSION', fakeSession(CANONICAL_USER_ID, 'learner@example.com'));
+    authListeners.push(listener);
+    return { data: { subscription: { unsubscribe: vi.fn() } } };
+  });
+  mockedGetClient.mockReturnValue(client as never);
+  const cleanup = restoreBasicVocabularyAuth();
+
+  try {
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: BASIC_VOCABULARY_PROGRESS_KEY, newValue: '{}', storageArea: window.localStorage,
+    }));
+    await flush();
+    expect(mockedGetClient).not.toHaveBeenCalled();
+
+    window.localStorage.setItem(key, '{}');
+    const signIn = new StorageEvent('storage', { key, newValue: '{}', storageArea: window.localStorage });
+    window.dispatchEvent(signIn);
+    window.dispatchEvent(signIn);
+    await flush();
+    expect(getBasicVocabularyAuthState()).toEqual({
+      kind: 'signed-in', userId: CANONICAL_USER_ID, email: 'learner@example.com',
+    });
+    expect(mockedGetClient).toHaveBeenCalledTimes(1);
+
+    authListeners[0]('SIGNED_OUT', null);
+    expect(getBasicVocabularyAuthState()).toEqual({ kind: 'signed-out' });
+  } finally {
+    cleanup();
+    clearBasicVocabularyAuthState();
+  }
 });
 
 // ─── State copy ──────────────────────────────────────────────────────────────

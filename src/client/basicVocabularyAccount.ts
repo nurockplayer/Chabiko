@@ -102,26 +102,43 @@ function publishAuthState(state: BasicVocabularyAuthState): void {
 /** Restore account scope on the dashboard, which has no account control. */
 export function restoreBasicVocabularyAuth(): () => void {
   const config = readSupabasePublicConfig();
-  if (config === null || !hasStoredSupabaseSession(supabaseSessionStorageKey(config))) return () => undefined;
+  if (config === null) return () => undefined;
+  const sessionKey = supabaseSessionStorageKey(config);
 
   let disposed = false;
   let unsubscribe: (() => void) | undefined;
-  void loadSupabaseBrowserClient().then((client) => {
-    if (disposed || client === null) return;
-    const { data } = client.auth.onAuthStateChange((event, session) => {
-      const user = session?.user;
-      if (user && isValidSupabaseUserId(user.id)) {
-        publishAuthState({ kind: 'signed-in', userId: user.id, email: user.email ?? null });
-      } else if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && session === null)) {
-        publishAuthState({ kind: 'signed-out' });
-      }
+  function restoreSession(): void {
+    void loadSupabaseBrowserClient().then((client) => {
+      if (disposed || client === null) return;
+      const { data } = client.auth.onAuthStateChange((event, session) => {
+        const user = session?.user;
+        if (user && isValidSupabaseUserId(user.id)) {
+          publishAuthState({ kind: 'signed-in', userId: user.id, email: user.email ?? null });
+        } else if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && session === null)) {
+          publishAuthState({ kind: 'signed-out' });
+        }
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    }).catch(() => {
+      console.error('Dashboard account session could not be restored');
     });
-    unsubscribe = () => data.subscription.unsubscribe();
-  }).catch(() => {
-    console.error('Dashboard account session could not be restored');
-  });
+  }
+
+  function onSessionStorage(event: StorageEvent): void {
+    if (event.key !== sessionKey || event.newValue === null) return;
+    window.removeEventListener('storage', onSessionStorage);
+    restoreSession();
+  }
+
+  if (hasStoredSupabaseSession(sessionKey)) {
+    restoreSession();
+  } else {
+    window.addEventListener('storage', onSessionStorage);
+  }
+
   return () => {
     disposed = true;
+    window.removeEventListener('storage', onSessionStorage);
     unsubscribe?.();
   };
 }
