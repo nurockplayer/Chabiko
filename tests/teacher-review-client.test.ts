@@ -224,7 +224,7 @@ describe('initTeacherReview', () => {
     expect(document.body.textContent).toContain('1 / 2');
   });
 
-  it('keeps the save warning hidden when an older save rejects after a newer success', async () => {
+  it('clears the save warning when a queued save succeeds after an earlier rejection', async () => {
     setupDom();
     const { fn } = mockFetch(makePayload());
     const review = initTeacherReview({ fetchImpl: fn })!;
@@ -233,13 +233,79 @@ describe('initTeacherReview', () => {
     const pending = Promise.withResolvers<Response>();
     fn.mockImplementationOnce(() => pending.promise);
     const olderSave = review.applyDecision('accepted');
-    await review.applyDecision('accepted');
-    expect(document.querySelector('[data-tr-progress]')?.textContent).toContain('2 / 2');
+    const newerSave = review.applyDecision('accepted');
 
     pending.reject(new TypeError('Failed to fetch'));
-    await olderSave;
+    await Promise.all([olderSave, newerSave]);
 
+    expect(document.querySelector('[data-tr-progress]')?.textContent).toContain('2 / 2');
     expect(document.querySelector('[role="alert"]:not([hidden])')).toBeNull();
+  });
+
+  it('keeps a saved approval and export enabled when a queued approval fails', async () => {
+    setupDom();
+    const { fn } = mockFetch(makePayload());
+    const review = initTeacherReview({ fetchImpl: fn })!;
+    await flush();
+
+    const firstResponse = Promise.withResolvers<void>();
+    const secondResponse = Promise.withResolvers<Response>();
+    const save = fn.getMockImplementation()!;
+    fn.mockImplementationOnce(async (...args) => {
+      await firstResponse.promise;
+      return save(...args);
+    }).mockImplementationOnce(() => secondResponse.promise);
+
+    const firstSave = review.applyDecision('accepted');
+    const secondSave = review.applyDecision('accepted');
+    secondResponse.resolve(new Response(null, { status: 500 }));
+    await flush();
+    firstResponse.resolve();
+    await Promise.all([firstSave, secondSave]);
+
+    expect(document.querySelector('[data-tr-export]')?.tagName).toBe('A');
+    expect(document.querySelector('[role="alert"]:not([hidden])')?.textContent).toContain(
+      '決定の保存に失敗しました',
+    );
+  });
+
+  it('stores Needs changes after a pending approval and shows the saved decision', async () => {
+    setupDom();
+    const { fn, calls } = mockFetch(makePayload());
+    const review = initTeacherReview({ fetchImpl: fn })!;
+    await flush();
+
+    const approvalResponse = Promise.withResolvers<void>();
+    const changesResponse = Promise.withResolvers<void>();
+    const save = fn.getMockImplementation()!;
+    fn.mockImplementationOnce(async (...args) => {
+      await approvalResponse.promise;
+      return save(...args);
+    }).mockImplementationOnce(async (...args) => {
+      await changesResponse.promise;
+      return save(...args);
+    });
+
+    const approval = review.applyDecision('accepted');
+    const replacedApproval = review.applyDecision('accepted');
+    const note = document.querySelector<HTMLTextAreaElement>('[data-tr-note]')!;
+    note.value = '表記を修正してください。';
+    note.dispatchEvent(new Event('input'));
+    const changes = review.applyDecision('needs_changes');
+
+    changesResponse.resolve();
+    await flush();
+    approvalResponse.resolve();
+    await Promise.all([approval, replacedApproval, changes]);
+
+    const storedDecisions = calls.filter(({ init }) => init?.method === 'POST')
+      .map(({ init }) => JSON.parse(String(init?.body)));
+    expect(storedDecisions.map(({ outcome }) => outcome)).toEqual(['accepted', 'needs_changes']);
+    expect(storedDecisions.at(-1)).toMatchObject({
+      revision: 'transport-revision',
+      note: '表記を修正してください。',
+    });
+    expect(document.querySelector('[data-tr-summary-row]')?.textContent).toContain('修正が必要');
   });
 
   it.each([false, true])('handles a pending save after navigation (success: %s)', async (success) => {
