@@ -195,6 +195,7 @@ export function initTeacherReview(
   let payload: RecordsPayload | null = null;
   let errorMessage = '';
   const saveErrors = new Map<string, string>();
+  const saveTails = new Map<string, Promise<void>>();
 
   function statusEl(): HTMLElement | null {
     return root.querySelector('[data-tr-status]');
@@ -418,53 +419,70 @@ export function initTeacherReview(
     errorEl.hidden = !errorEl.textContent;
     if (noteError) return;
 
-    const response = await fetchImpl(urls.decisionsUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        recordId: current.id,
-        revision: current.revision,
-        outcome,
-        note: note.trim(),
-      }),
-    }).catch(() => null);
-    const body = (await response?.json().catch(() => null)) as
-      | {
-          ok?: boolean;
-          error?: string;
-          decision?: {
-            outcome: ReviewOutcome;
-            note: string;
-            updatedAt: string;
-            reviewerName: string;
-          };
-        }
-      | null
-      | undefined;
+    const previousSave = saveTails.get(current.id);
+    let finishSave!: () => void;
+    const queuedSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    saveTails.set(current.id, queuedSave);
+    try {
+      if (previousSave) {
+        await previousSave;
+        // A newer decision can replace this one while it is waiting to send.
+        if (saveTails.get(current.id) !== queuedSave) return;
+      }
 
-    if (!response?.ok || !body?.ok) {
-      saveErrors.set(current.id, body?.error ?? '決定の保存に失敗しました。');
-      renderSaveErrors(snapshot(state).current?.id);
-      return;
+      const response = await fetchImpl(urls.decisionsUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recordId: current.id,
+          revision: current.revision,
+          outcome,
+          note: note.trim(),
+        }),
+      }).catch(() => null);
+      const body = (await response?.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            error?: string;
+            decision?: {
+              outcome: ReviewOutcome;
+              note: string;
+              updatedAt: string;
+              reviewerName: string;
+            };
+          }
+        | null
+        | undefined;
+
+      if (!response?.ok || !body?.ok) {
+        saveErrors.set(current.id, body?.error ?? '決定の保存に失敗しました。');
+        renderSaveErrors(snapshot(state).current?.id);
+        return;
+      }
+
+      const saved = body.decision;
+      if (!saved) return;
+      saveErrors.delete(current.id);
+      state = applyConfirmedDecision(
+        state,
+        current.id,
+        saved.outcome,
+        saved.note,
+        saved.updatedAt,
+        saved.reviewerName,
+      );
+      announce(
+        saved.outcome === 'accepted'
+          ? `「${current.id}」を承認しました。`
+          : `「${current.id}」を修正が必要と記録しました。`,
+      );
+      render();
+    } finally {
+      if (saveTails.get(current.id) === queuedSave) saveTails.delete(current.id);
+      finishSave();
     }
-
-    const saved = body.decision;
-    if (!saved) return;
-    saveErrors.delete(current.id);
-    state = applyConfirmedDecision(
-      state,
-      current.id,
-      saved.outcome,
-      saved.note,
-      saved.updatedAt,
-      saved.reviewerName,
-    );
-    announce(
-      saved.outcome === 'accepted'
-        ? `「${current.id}」を承認しました。`
-        : `「${current.id}」を修正が必要と記録しました。`,
-    );
-    render();
   }
 
   async function load(): Promise<void> {
