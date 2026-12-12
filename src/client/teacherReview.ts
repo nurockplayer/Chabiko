@@ -194,6 +194,7 @@ export function initTeacherReview(
   let state: ReviewUiState | null = null;
   let payload: RecordsPayload | null = null;
   let errorMessage = '';
+  const saveErrors = new Map<string, string>();
 
   function statusEl(): HTMLElement | null {
     return root.querySelector('[data-tr-status]');
@@ -314,6 +315,23 @@ export function initTeacherReview(
       '<div class="tr-status" data-tr-status role="status" aria-live="polite"></div>',
     ].join('');
     bindEvents();
+    renderSaveErrors(current?.id);
+  }
+
+  function renderSaveErrors(currentId: string | undefined): void {
+    const inlineMessage = currentId === undefined ? undefined : saveErrors.get(currentId);
+    if (inlineMessage !== undefined) {
+      const alert = root.querySelector<HTMLElement>('[data-tr-error]')!;
+      alert.textContent = inlineMessage;
+      alert.hidden = false;
+    }
+
+    const backgroundAlert = root.querySelector<HTMLElement>('[data-tr-background-save-error]')!;
+    backgroundAlert.textContent = [...saveErrors]
+      .filter(([id]) => id !== currentId)
+      .map(([id, message]) => `「${id}」: ${message}`)
+      .join(' ');
+    backgroundAlert.hidden = !backgroundAlert.textContent;
   }
 
   function showError(message: string): void {
@@ -391,17 +409,14 @@ export function initTeacherReview(
     if (!state) return;
     const current = snapshot(state).current;
     if (!current) return;
-    const errorEl = root.querySelector<HTMLElement>('[data-tr-error]');
     const note = state.draftNote;
-
-    if (outcome === 'needs_changes' && note.trim().length === 0) {
-      if (errorEl) {
-        errorEl.textContent = '「修正が必要」にはレビューメモが必要です。';
-        errorEl.hidden = false;
-      }
-      return;
-    }
-    if (errorEl) errorEl.hidden = true;
+    const noteError = outcome === 'needs_changes' && note.trim().length === 0
+      ? '「修正が必要」にはレビューメモが必要です。'
+      : '';
+    const errorEl = root.querySelector<HTMLElement>('[data-tr-error]')!;
+    errorEl.textContent = [saveErrors.get(current.id), noteError].filter(Boolean).join(' ');
+    errorEl.hidden = !errorEl.textContent;
+    if (noteError) return;
 
     const response = await fetchImpl(urls.decisionsUrl, {
       method: 'POST',
@@ -428,20 +443,14 @@ export function initTeacherReview(
       | undefined;
 
     if (!response?.ok || !body?.ok) {
-      const message = body?.error ?? '決定の保存に失敗しました。';
-      if (errorEl?.isConnected) {
-        errorEl.textContent = message;
-        errorEl.hidden = false;
-      } else {
-        const alert = root.querySelector<HTMLElement>('[data-tr-background-save-error]')!;
-        alert.textContent = `「${current.id}」: ${message}`;
-        alert.hidden = false;
-      }
+      saveErrors.set(current.id, body?.error ?? '決定の保存に失敗しました。');
+      renderSaveErrors(snapshot(state).current?.id);
       return;
     }
 
     const saved = body.decision;
     if (!saved) return;
+    saveErrors.delete(current.id);
     state = applyConfirmedDecision(
       state,
       current.id,

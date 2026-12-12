@@ -227,7 +227,7 @@ describe('initTeacherReview', () => {
   it.each([false, true])('handles a pending save after navigation (success: %s)', async (success) => {
     setupDom();
     const { fn } = mockFetch(makePayload());
-    initTeacherReview({ fetchImpl: fn });
+    const review = initTeacherReview({ fetchImpl: fn })!;
     await flush();
 
     const pending = Promise.withResolvers<void>();
@@ -251,13 +251,24 @@ describe('initTeacherReview', () => {
     expect(document.querySelector('[data-tr-progress]')?.textContent).toContain(
       success ? '2 / 2' : '1 / 2',
     );
-    const errors = [...document.querySelectorAll<HTMLElement>('[role="alert"]:not([hidden])')];
+    const visibleErrors = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="alert"]:not([hidden])')].map(
+        (error) => error.textContent,
+      );
     if (success) {
-      expect(errors).toHaveLength(0);
+      expect(visibleErrors()).toHaveLength(0);
     } else {
-      expect(errors.map((error) => error.textContent)).toEqual([
-        expect.stringMatching(/phrase-transport-002.*決定の保存に失敗しました/),
-      ]);
+      const warning = expect.stringMatching(/phrase-transport-002.*決定の保存に失敗しました/);
+      expect(visibleErrors()).toEqual([warning]);
+
+      await review.applyDecision('accepted');
+      expect(visibleErrors()).toEqual([warning]);
+
+      document.querySelector<HTMLButtonElement>('[data-tr-prev]')!.click();
+      expect(visibleErrors()).toEqual([expect.stringContaining('決定の保存に失敗しました')]);
+      await review.applyDecision('accepted');
+      expect(visibleErrors()).toHaveLength(0);
+      expect(document.querySelector('[data-tr-progress]')?.textContent).toContain('2 / 2');
     }
   });
 
