@@ -179,8 +179,10 @@ for variant in node24 node26 caged26; do
 done
 
 python3 "$scratch/profile.py" summary "$scratch"
-if ! compgen -G "$scratch/results/*.json" >/dev/null; then
-  echo "No runtime produced a benchmark measurement" >&2
+if ! scripts/node-caged-benchmark/check-results.sh "$scratch" node24 node26 caged26; then
+  if ! compgen -G "$scratch/results/*.json" >/dev/null; then
+    echo "No runtime produced a benchmark measurement" >&2
+  fi
   exit 1
 fi
 printf 'finished %s\n' "$(TZ=Asia/Tokyo date '+%F %T %Z')"
