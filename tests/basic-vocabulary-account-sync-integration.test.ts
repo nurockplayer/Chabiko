@@ -26,18 +26,6 @@ import {
 import type { BasicVocabularyCatalogItem } from '../src/content/basicVocabularyCatalog';
 import { createSessionRoot, SESSION_IDS } from './helpers/basicVocabularyTestData';
 
-vi.mock(import('../src/content/loadProductionLearnerCorpus'), async (importOriginal) => {
-  const original = await importOriginal();
-  const { existsSync } = await import('node:fs');
-  return {
-    ...original,
-    // The client fixtures use the deployed assets in tachi-run's source copy.
-    loadProductionLearnerCorpus: () => original.loadProductionLearnerCorpus({
-      assetTracked: (path) => existsSync(`public${path}`),
-    }),
-  };
-});
-
 vi.mock('../src/lib/supabaseBrowserClient', () => ({
   getSupabaseBrowserClient: vi.fn(),
 }));
