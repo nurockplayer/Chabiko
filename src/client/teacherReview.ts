@@ -195,6 +195,8 @@ export function initTeacherReview(
   let payload: RecordsPayload | null = null;
   let errorMessage = '';
   const saveErrors = new Map<string, string>();
+  const latestSaveResults = new Map<string, number>();
+  let saveAttemptCount = 0;
 
   function statusEl(): HTMLElement | null {
     return root.querySelector('[data-tr-status]');
@@ -418,6 +420,7 @@ export function initTeacherReview(
     errorEl.hidden = !errorEl.textContent;
     if (noteError) return;
 
+    const saveAttempt = ++saveAttemptCount;
     const response = await fetchImpl(urls.decisionsUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -442,7 +445,10 @@ export function initTeacherReview(
       | null
       | undefined;
 
+    if ((latestSaveResults.get(current.id) ?? 0) > saveAttempt) return;
+
     if (!response?.ok || !body?.ok) {
+      latestSaveResults.set(current.id, saveAttempt);
       saveErrors.set(current.id, body?.error ?? '決定の保存に失敗しました。');
       renderSaveErrors(snapshot(state).current?.id);
       return;
@@ -450,6 +456,7 @@ export function initTeacherReview(
 
     const saved = body.decision;
     if (!saved) return;
+    latestSaveResults.set(current.id, saveAttempt);
     saveErrors.delete(current.id);
     state = applyConfirmedDecision(
       state,

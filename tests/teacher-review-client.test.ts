@@ -224,6 +224,24 @@ describe('initTeacherReview', () => {
     expect(document.body.textContent).toContain('1 / 2');
   });
 
+  it('keeps the save warning hidden when an older save rejects after a newer success', async () => {
+    setupDom();
+    const { fn } = mockFetch(makePayload());
+    const review = initTeacherReview({ fetchImpl: fn })!;
+    await flush();
+
+    const pending = Promise.withResolvers<Response>();
+    fn.mockImplementationOnce(() => pending.promise);
+    const olderSave = review.applyDecision('accepted');
+    await review.applyDecision('accepted');
+    expect(document.querySelector('[data-tr-progress]')?.textContent).toContain('2 / 2');
+
+    pending.reject(new TypeError('Failed to fetch'));
+    await olderSave;
+
+    expect(document.querySelector('[role="alert"]:not([hidden])')).toBeNull();
+  });
+
   it.each([false, true])('handles a pending save after navigation (success: %s)', async (success) => {
     setupDom();
     const { fn } = mockFetch(makePayload());
