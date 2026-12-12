@@ -224,6 +224,43 @@ describe('initTeacherReview', () => {
     expect(document.body.textContent).toContain('1 / 2');
   });
 
+  it.each([false, true])('handles a pending save after navigation (success: %s)', async (success) => {
+    setupDom();
+    const { fn } = mockFetch(makePayload());
+    initTeacherReview({ fetchImpl: fn });
+    await flush();
+
+    const pending = Promise.withResolvers<void>();
+    const save = fn.getMockImplementation()!;
+    fn.mockImplementationOnce(async (...args) => {
+      await pending.promise;
+      return save(...args);
+    });
+    document.querySelector<HTMLButtonElement>('[data-tr-accept]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-tr-next]')!.click();
+    expect(document.querySelector('[data-tr-record-id]')?.textContent).toBe('phrase-food-002');
+
+    if (success) {
+      pending.resolve();
+    } else {
+      pending.reject(new TypeError('Failed to fetch'));
+    }
+    await flush();
+
+    expect(document.querySelector('[data-tr-record-id]')?.textContent).toBe('phrase-food-002');
+    expect(document.querySelector('[data-tr-progress]')?.textContent).toContain(
+      success ? '2 / 2' : '1 / 2',
+    );
+    const errors = [...document.querySelectorAll<HTMLElement>('[role="alert"]:not([hidden])')];
+    if (success) {
+      expect(errors).toHaveLength(0);
+    } else {
+      expect(errors.map((error) => error.textContent)).toEqual([
+        expect.stringMatching(/phrase-transport-002.*決定の保存に失敗しました/),
+      ]);
+    }
+  });
+
   it('shows a teacher-friendly Access error', async () => {
     setupDom();
     const fn = vi.fn(async () =>

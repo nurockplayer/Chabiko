@@ -282,6 +282,7 @@ export function initTeacherReview(
       '</div>',
       '</section>',
 
+      '<p class="tr-decision__error" data-tr-background-save-error role="alert" hidden></p>',
       '<section class="tr-record" data-tr-record aria-label="レビュー対象" tabindex="-1">',
       current
         ? [
@@ -428,9 +429,13 @@ export function initTeacherReview(
 
     if (!response?.ok || !body?.ok) {
       const message = body?.error ?? '決定の保存に失敗しました。';
-      if (errorEl) {
+      if (errorEl?.isConnected) {
         errorEl.textContent = message;
         errorEl.hidden = false;
+      } else {
+        const alert = root.querySelector<HTMLElement>('[data-tr-background-save-error]')!;
+        alert.textContent = `「${current.id}」: ${message}`;
+        alert.hidden = false;
       }
       return;
     }
