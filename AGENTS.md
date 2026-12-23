@@ -26,8 +26,8 @@ These are the only hard gates. Everything else is engineering judgment.
 
 ## How work flows
 
-- **Lead:** Claude (Opus) owns product decisions, integration, merges, deploys, and GitHub records.
-- **Implementation:** delegated to Codex (`gpt-6-astra` by default; `gpt-6.1-sol` for hard reasoning or high-accuracy content work), each task in its own git worktree and branch.
+- **Lead:** Codex (GPT-6.3-Astra) owns product decisions, integration, merges, deploys, and GitHub records.
+- **Implementation:** delegated to Claude (Opus 5.6 by default; Fable 5.2 for art direction or long open-ended work), each task in its own git worktree and branch.
 - **Review:** one fresh, read-only Codex session reviews each PR diff before merge. It reports blocking findings or `No blocking findings.` The implementer never reviews its own work. Non-blocking findings are noted, not chased.
 - **Merge gate:** CI green + independent review with no blocking findings. Squash-merge. A stale base alone is not a reason to rebase; update the branch only on conflicts or failing CI.
 - **Issues:** an issue is useful when it records a decision, a bug, or work that cannot happen now (e.g. waiting on the teacher). Do not create tracking-only or ceremony issues. Record significant product/architecture decisions as GitHub issues labelled `decision`.
